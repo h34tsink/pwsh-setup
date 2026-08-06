@@ -4,8 +4,11 @@
     "type": "file",
     "source": "~/.config/fastfetch/logo.txt",
     "color": {
-      "1": "blue",
-      "2": "magenta"
+      "1": "#a78bfa",
+      "2": "#7b5cf5",
+      "3": "#4255b5",
+      "4": "#232b57",
+      "5": "#ffffff"
     },
     "padding": {
       "top": 1,
