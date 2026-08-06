@@ -1,8 +1,8 @@
 # PowerShell Profile - Terminal Enhancement Suite
 # Source: https://github.com/h34tsink/pwsh-setup
 
-# --- Fastfetch ---
-if (Get-Command fastfetch -ErrorAction SilentlyContinue) { fastfetch }
+# --- Fastfetch (disabled) ---
+# if (Get-Command fastfetch -ErrorAction SilentlyContinue) { fastfetch }
 
 # --- Oh My Posh ---
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
