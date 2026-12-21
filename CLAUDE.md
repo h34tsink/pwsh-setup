@@ -54,3 +54,4 @@ No build step, no tests, no linting — this is a dotfiles/setup repo.
 - **PSFzf overrides Tab**: When PSFzf is loaded, Tab invokes `Invoke-FzfTabCompletion`; otherwise falls back to `MenuComplete`
 - **Sensitive command filtering**: PSReadLine history handler filters lines containing password/secret/token/apikey/connectionstring
 - **Nerd Font required**: The theme uses Nerd Font glyphs — won't render correctly without one (FiraCode or JetBrainsMono recommended)
+- **Local profile + sync (2026-12-21)**: the real profile lives in `~\.config\powershell\profile.ps1` (modules in `...\Modules`), and `$PROFILE` is a one-line stub, because Documents can be redirected to a network drive. `Sync-Profile` (in `profile.ps1`) pulls `profile.ps1` and the theme from GitHub `main` at most every 12 h after the first prompt; it never overwrites local edits (`Sync-Profile -Force` to take the repo version). Edit in this repo and push, other machines pick it up.
