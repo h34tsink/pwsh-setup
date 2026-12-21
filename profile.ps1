@@ -6,36 +6,46 @@
 # SMT 2026-12-21
 $env:PSModulePath = "$HOME\.config\powershell\Modules;$env:PSModulePath"
 
-# --- Sync: keep every machine on the repo's latest profile + theme ---
-# Sync-Profile pulls profile.ps1 and custom-blue.omp.json from GitHub main into place. Runs on its own
-# (at most every 12 h, after the first prompt) and on demand: `Sync-Profile -Force`.
-# Local edits are never overwritten: if a file differs from what the last sync wrote, it is skipped
-# with a warning (commit it to the repo, then `Sync-Profile -Force` to take the repo version).
-# Changes apply to the NEXT shell. Skipped silently when offline. SMT 2026-12-21
+# --- Sync: notify-only, apply by hand ---
+# After the first prompt a background check (at most every 12 h) compares local profile.ps1 and the theme
+# with GitHub main and records what differs; the NEXT shell prints a one-line notice. Nothing is downloaded
+# into place automatically, because this file runs in every shell:
+#     Sync-Profile          # shows a diff per changed file, asks y/N before writing it
+# Applied changes take effect in the next shell. Offline = silent. SMT 2026-12-21
 function Sync-Profile {
-    param([switch]$Force)
+    param([switch]$Check)
     $dir = "$HOME\.config\powershell"; $stamp = "$dir\.sync.json"
     $state = if (Test-Path $stamp) { Get-Content $stamp -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
-    if (-not $Force -and $state.checked -and ([datetime]$state.checked) -gt (Get-Date).AddHours(-12)) { return }
+    if ($Check -and $state.checked -and ([datetime]$state.checked) -gt (Get-Date).AddHours(-12)) { return }
     $base = 'https://raw.githubusercontent.com/h34tsink/pwsh-setup/main'
     $files = @{ 'profile.ps1' = "$dir\profile.ps1"; 'custom-blue.omp.json' = "$HOME\.poshthemes\custom-blue.omp.json" }
     $norm = { param($s) ($s -replace "`r`n", "`n").TrimEnd() }
-    $hash = { param($s) [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes((& $norm $s)))) }
-    $updated = @()
+    $changed = @{}
     foreach ($name in $files.Keys) {
         try { $remote = (Invoke-WebRequest "$base/$name" -UseBasicParsing -TimeoutSec 4 -ErrorAction Stop).Content } catch { return }  # offline
         $local = if (Test-Path $files[$name]) { Get-Content $files[$name] -Raw } else { '' }
-        $rh = & $hash $remote
-        if ((& $hash $local) -eq $rh) { $state[$name] = $rh; continue }
-        if (-not $Force -and $state[$name] -and (& $hash $local) -ne $state[$name]) {
-            Write-Warning "Sync-Profile: $name has local edits, not overwritten (push them, then Sync-Profile -Force)"; continue
-        }
-        Set-Content $files[$name] (& $norm $remote) -Encoding utf8; $state[$name] = $rh; $updated += $name
+        if ((& $norm $local) -ne (& $norm $remote)) { $changed[$name] = & $norm $remote }
     }
-    $state.checked = (Get-Date).ToString('o')
+    if ($Check) {
+        $state.checked = (Get-Date).ToString('o'); $state.pending = @($changed.Keys)
+        $state | ConvertTo-Json | Set-Content $stamp
+        return
+    }
+    foreach ($name in $changed.Keys) {
+        $tmp = New-TemporaryFile; Set-Content $tmp $changed[$name] -Encoding utf8
+        Write-Host "`n=== $name  (- local, + GitHub main)" -ForegroundColor Cyan
+        if (Get-Command git -ErrorAction SilentlyContinue) { git -c core.safecrlf=false --no-pager diff --no-index --color -- $files[$name] $tmp } else { Compare-Object (Get-Content $files[$name]) (Get-Content $tmp) | Format-Table -AutoSize }
+        if ((Read-Host "Apply $name? [y/N]") -eq 'y') { Move-Item $tmp $files[$name] -Force; Write-Host "  updated" -ForegroundColor Green } else { Remove-Item $tmp }
+    }
+    if (-not $changed.Count) { Write-Host 'Profile is up to date.' -ForegroundColor Green }
+    $state.checked = (Get-Date).ToString('o'); $state.pending = @()
     $state | ConvertTo-Json | Set-Content $stamp
-    if ($updated) { Write-Host "Profile synced ($($updated -join ', ')) - open a new shell to apply." -ForegroundColor Cyan }
 }
+# Notice from the previous background check (local read only, no network)
+try {
+    $pend = (Get-Content "$HOME\.config\powershell\.sync.json" -Raw -ErrorAction Stop | ConvertFrom-Json).pending
+    if ($pend) { Write-Host "Profile update available ($($pend -join ', ')). Review and apply:  Sync-Profile" -ForegroundColor Yellow }
+} catch {}
 # --- Oh My Posh ---
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
     oh-my-posh init pwsh --config "$HOME\.poshthemes\custom-blue.omp.json" | Invoke-Expression
@@ -90,7 +100,7 @@ if ($Host.Name -eq 'ConsoleHost' -and [System.Environment]::UserInteractive -and
 # Terminal-Icons / PSFzf / PSCompletions are slow to import; deferring keeps the prompt instant.
 Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete   # fallback until PSFzf loads
 $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCount 1 -Action {
-    Sync-Profile
+    Sync-Profile -Check
     if (Get-Module -ListAvailable -Name Terminal-Icons) { Import-Module Terminal-Icons -Global }
     if (Get-Module -ListAvailable -Name PSCompletions)  { Import-Module PSCompletions -Global }
     # PSFzf throws on import if fzf isn't in PATH (common in VS Code terminal)
