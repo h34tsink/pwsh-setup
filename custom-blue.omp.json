@@ -8,9 +8,10 @@
         {
           "template": " {{ if .Root }}\uf0e7{{ else }}\uf31b{{ end }} ",
           "foreground": "#ffffff",
+          "powerline_symbol": "\ue0c4",
           "background": "#7b5cf5",
           "type": "os",
-          "style": "plain"
+          "style": "powerline"
         },
         {
           "template": " \uf007 {{ .UserName }}@{{ .HostName }} ",

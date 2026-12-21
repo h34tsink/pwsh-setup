@@ -17,12 +17,12 @@ function Sync-Profile {
     $dir = "$HOME\.config\powershell"; $stamp = "$dir\.sync.json"
     $state = if (Test-Path $stamp) { Get-Content $stamp -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
     if ($Check -and $state.checked -and ([datetime]$state.checked) -gt (Get-Date).AddHours(-12)) { return }
-    $base = 'https://raw.githubusercontent.com/h34tsink/pwsh-setup/main'
+    $base = 'https://api.github.com/repos/h34tsink/pwsh-setup/contents'   # API, not raw.githubusercontent (its CDN lags ~5 min)
     $files = @{ 'profile.ps1' = "$dir\profile.ps1"; 'custom-blue.omp.json' = "$HOME\.poshthemes\custom-blue.omp.json" }
     $norm = { param($s) ($s -replace "`r`n", "`n").TrimEnd() }
     $changed = @{}
     foreach ($name in $files.Keys) {
-        try { $remote = (Invoke-WebRequest "$base/$name" -UseBasicParsing -TimeoutSec 4 -ErrorAction Stop).Content } catch { return }  # offline
+        try { $remote = [Text.Encoding]::UTF8.GetString((Invoke-WebRequest "$base/${name}?ref=main" -Headers @{ Accept = 'application/vnd.github.raw+json' } -UseBasicParsing -TimeoutSec 4 -ErrorAction Stop).Content) } catch { return }  # offline
         $local = if (Test-Path $files[$name]) { Get-Content $files[$name] -Raw } else { '' }
         if ((& $norm $local) -ne (& $norm $remote)) { $changed[$name] = & $norm $remote }
     }
