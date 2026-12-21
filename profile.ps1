@@ -6,6 +6,12 @@
 # SMT 2026-12-21
 $env:PSModulePath = "$HOME\.config\powershell\Modules;$env:PSModulePath"
 
+# Read native-command output as UTF-8 (default is the OEM code page, which garbles Nerd Font icons
+# from oh-my-posh / eza when PowerShell captures them). Skipped when no console is attached. SMT 2026-12-21
+if ($Host.Name -eq 'ConsoleHost' -and -not [Console]::IsOutputRedirected) {
+    [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+}
+
 # --- Sync: notify-only, apply by hand ---
 # After the first prompt a background check (at most every 12 h) compares local profile.ps1 and the theme
 # with GitHub main and records what differs; the NEXT shell prints a one-line notice. Nothing is downloaded
