@@ -134,9 +134,7 @@ if (Get-Command eza -ErrorAction SilentlyContinue) {
     function ll { eza --icons --group-directories-first -la @args }
     function lt { eza --icons --group-directories-first --tree --level=2 @args }
 }
-if (Get-Command fd -ErrorAction SilentlyContinue) {
-    Set-Alias -Name find -Value fd -Option AllScope
-}
+# (no `find` -> fd alias: it shadows find.exe; call fd directly) SMT 2026-12-21
 if (Get-Command lazygit -ErrorAction SilentlyContinue) {
     Set-Alias -Name lg -Value lazygit
 }
@@ -148,4 +146,17 @@ if (Get-Command yazi -ErrorAction SilentlyContinue) {
         if ($cwd -and $cwd -ne $PWD.Path) { Set-Location $cwd }
         Remove-Item $tmp -ErrorAction SilentlyContinue
     }
+}
+
+# --- Project shortcuts (SMT 2026-12-21) ---
+function sirf  { Set-Location C:\working_copy\shop1-analytics }
+function s1fl  { Set-Location C:\working_copy\Shop1FinishLine }
+function newtop { Set-Location C:\working_copy\newtop }
+function wc    { Set-Location C:\working_copy }
+
+# --- Update-Tools: refresh scoop apps (eza, bat, delta, fzf, zoxide, ...), oh-my-posh and the profile ---
+function Update-Tools {
+    if (Get-Command scoop -ErrorAction SilentlyContinue) { scoop update; scoop update * }
+    if (Get-Command winget -ErrorAction SilentlyContinue) { winget upgrade JanDeDobbeleer.OhMyPosh --silent }
+    Sync-Profile
 }

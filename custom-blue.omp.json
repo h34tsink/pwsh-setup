@@ -48,6 +48,26 @@
           "type": "git",
           "style": "powerline",
           "trailing_diamond": "\ue0c6"
+        },
+        {
+          "template": " \uf00d {{ reason .Code }} ",
+          "foreground": "#f7768e",
+          "powerline_symbol": "\ue0c4",
+          "background": "#2a3270",
+          "type": "status",
+          "style": "powerline"
+        },
+        {
+          "properties": {
+            "style": "roundrock",
+            "threshold": 2000
+          },
+          "template": " \uf85a {{ .FormattedMs }} ",
+          "foreground": "#a8d8ff",
+          "powerline_symbol": "\ue0c4",
+          "background": "#5a6edb",
+          "type": "executiontime",
+          "style": "powerline"
         }
       ]
     },
@@ -76,6 +96,6 @@
     "foreground": "#7b5cf5",
     "background": "transparent"
   },
-  "console_title_template": "\uf489 {{ .Folder }}",
+  "console_title_template": "{{ .Folder }}",
   "version": 3
 }
