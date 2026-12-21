@@ -27,8 +27,8 @@ function Sync-Profile {
         if ((& $norm $local) -ne (& $norm $remote)) { $changed[$name] = & $norm $remote }
     }
     if ($Check) {
-        $state.checked = (Get-Date).ToString('o'); $state.pending = @($changed.Keys)
-        $state | ConvertTo-Json | Set-Content $stamp
+        $state.checked = (Get-Date).ToString('o'); $state | ConvertTo-Json | Set-Content $stamp
+        if ($changed.Count) { Set-Content "$dir\.sync-pending" @($changed.Keys) } else { Remove-Item "$dir\.sync-pending" -ErrorAction SilentlyContinue }
         return
     }
     foreach ($name in $changed.Keys) {
@@ -38,14 +38,12 @@ function Sync-Profile {
         if ((Read-Host "Apply $name? [y/N]") -eq 'y') { Move-Item $tmp $files[$name] -Force; Write-Host "  updated" -ForegroundColor Green } else { Remove-Item $tmp }
     }
     if (-not $changed.Count) { Write-Host 'Profile is up to date.' -ForegroundColor Green }
-    $state.checked = (Get-Date).ToString('o'); $state.pending = @()
-    $state | ConvertTo-Json | Set-Content $stamp
+    $state.checked = (Get-Date).ToString('o'); $state | ConvertTo-Json | Set-Content $stamp
+    Remove-Item "$dir\.sync-pending" -ErrorAction SilentlyContinue
 }
-# Notice from the previous background check (local read only, no network)
-try {
-    $pend = (Get-Content "$HOME\.config\powershell\.sync.json" -Raw -ErrorAction Stop | ConvertFrom-Json).pending
-    if ($pend) { Write-Host "Profile update available ($($pend -join ', ')). Review and apply:  Sync-Profile" -ForegroundColor Yellow }
-} catch {}
+# Notice from the previous background check (one tiny local file, no network, no JSON)
+$pendFile = "$HOME\.config\powershell\.sync-pending"
+if (Test-Path $pendFile) { Write-Host "Profile update available ($((Get-Content $pendFile) -join ', ')). Review and apply:  Sync-Profile" -ForegroundColor Yellow }
 # --- Oh My Posh ---
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
     oh-my-posh init pwsh --config "$HOME\.poshthemes\custom-blue.omp.json" | Invoke-Expression
@@ -103,6 +101,8 @@ $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCoun
     Sync-Profile -Check
     if (Get-Module -ListAvailable -Name Terminal-Icons) { Import-Module Terminal-Icons -Global }
     if (Get-Module -ListAvailable -Name PSCompletions)  { Import-Module PSCompletions -Global }
+    if (Get-Module -ListAvailable -Name gsudoModule) { Import-Module gsudoModule -Global }
+    elseif (Test-Path "$HOME\scoop\modules\gsudoModule") { Import-Module "$HOME\scoop\modules\gsudoModule" -Global }
     # PSFzf throws on import if fzf isn't in PATH (common in VS Code terminal)
     if ((Get-Module -ListAvailable -Name PSFzf) -and (Get-Command fzf -ErrorAction SilentlyContinue)) {
         Import-Module PSFzf -Global
@@ -111,16 +111,13 @@ $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCoun
     }
 }
 
-# --- gsudo Module ---
-if (Get-Module -ListAvailable -Name gsudoModule) {
-    Import-Module gsudoModule
-} elseif (Test-Path "$HOME\scoop\modules\gsudoModule") {
-    Import-Module "$HOME\scoop\modules\gsudoModule"
-}
-
-# --- Zoxide ---
-if (Get-Command zoxide -ErrorAction SilentlyContinue) {
-    Invoke-Expression (& { (zoxide init --cmd z powershell | Out-String) })
+# --- Zoxide (init script cached; rebuilt when zoxide.exe changes) ---
+if ($zx = Get-Command zoxide -ErrorAction SilentlyContinue) {
+    $zc = "$HOME\.config\powershell\zoxide-init.ps1"
+    if (-not (Test-Path $zc) -or (Get-Item $zc).LastWriteTime -lt (Get-Item $zx.Source).LastWriteTime) {
+        zoxide init --cmd z powershell | Set-Content $zc -Encoding utf8
+    }
+    . $zc
 }
 
 # --- Delta (git pager) ---
