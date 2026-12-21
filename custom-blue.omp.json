@@ -77,8 +77,9 @@
       "newline": true,
       "segments": [
         {
-          "template": " \u2514\u2500> ",
+          "template": " \u276f ",
           "foreground": "#7b5cf5",
+          "foreground_templates": ["{{ if gt .Code 0 }}#f7768e{{ end }}"],
           "background": "transparent",
           "type": "text",
           "style": "plain"
