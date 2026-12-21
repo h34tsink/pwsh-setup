@@ -234,11 +234,11 @@ if (-not $SkipModules) {
     Write-Step "Installing PowerShell modules"
     $modules = @('Terminal-Icons', 'PSFzf', 'PSCompletions')
     foreach ($mod in $modules) {
-        if (Get-Module -ListAvailable -Name $mod) {
+        if (Get-Module -ListAvailable -Name $mod | Where-Object ModuleBase -like "$HOME\.config\powershell\Modules\*") {
             Write-Ok "$mod already installed"
         } else {
             Write-Host "   Installing $mod..." -ForegroundColor Gray
-            Install-Module $mod -Scope CurrentUser -Force -SkipPublisherCheck
+            Save-Module $mod -Path "$HOME\.config\powershell\Modules" -Force   # local disk, not a redirected Documents folder
             Write-Ok "$mod installed"
         }
     }
@@ -300,13 +300,17 @@ if (-not $SkipBtop) {
 }
 
 # ── Profile ──
+# The real profile lives in ~\.config\powershell (local disk); $PROFILE is a one-line stub pointing at it.
+# Documents is often redirected to a network drive, which made every shell start slow.
 if (-not $SkipProfile) {
     Write-Step "Installing PowerShell profile"
+    $localDir = "$HOME\.config\powershell"
+    New-Item -ItemType Directory -Path $localDir -Force | Out-Null
     $profileDir = Split-Path $PROFILE
     if (-not (Test-Path $profileDir)) { New-Item -ItemType Directory -Path $profileDir -Force | Out-Null }
 
-    # Backup existing profile
-    if (Test-Path $PROFILE) {
+    # Backup existing profile (skip if it is already our stub)
+    if ((Test-Path $PROFILE) -and -not (Select-String -Path $PROFILE -Pattern '\.config\\powershell\\profile\.ps1' -Quiet)) {
         $backup = "$PROFILE.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
         Copy-Item $PROFILE $backup
         Write-Ok "Existing profile backed up to $backup"
@@ -314,15 +318,15 @@ if (-not $SkipProfile) {
 
     $profileSource = if ($scriptDir) { Join-Path $scriptDir "profile.ps1" } else { "" }
     if ($profileSource -and (Test-Path $profileSource)) {
-        Copy-Item $profileSource $PROFILE -Force
+        Copy-Item $profileSource "$localDir\profile.ps1" -Force
     } else {
-        Invoke-WebRequest -Uri "$repoUrl/profile.ps1" -OutFile $PROFILE
+        Invoke-WebRequest -Uri "$repoUrl/profile.ps1" -OutFile "$localDir\profile.ps1"
     }
-    Write-Ok "Profile installed to $PROFILE"
+    Set-Content $PROFILE '. "$HOME\.config\powershell\profile.ps1"' -Encoding utf8
+    Write-Ok "Profile installed to $localDir\profile.ps1 (stub at $PROFILE)"
 } else {
     Write-Skip "Profile"
 }
-
 # ── Git config for delta ──
 if (-not $SkipDelta) {
     Write-Step "Configuring git to use delta"

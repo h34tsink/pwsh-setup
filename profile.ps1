@@ -1,9 +1,41 @@
 # PowerShell Profile - Terminal Enhancement Suite
 # Source: https://github.com/h34tsink/pwsh-setup
 
-# --- Fastfetch (disabled) ---
-# if (Get-Command fastfetch -ErrorAction SilentlyContinue) { fastfetch }
+# Lives in ~\.config\powershell (local disk). $PROFILE is only a stub that dot-sources this file,
+# because Documents may be redirected to a network drive (G:), which made startup slow.
+# SMT 2026-12-21
+$env:PSModulePath = "$HOME\.config\powershell\Modules;$env:PSModulePath"
 
+# --- Sync: keep every machine on the repo's latest profile + theme ---
+# Sync-Profile pulls profile.ps1 and custom-blue.omp.json from GitHub main into place. Runs on its own
+# (at most every 12 h, after the first prompt) and on demand: `Sync-Profile -Force`.
+# Local edits are never overwritten: if a file differs from what the last sync wrote, it is skipped
+# with a warning (commit it to the repo, then `Sync-Profile -Force` to take the repo version).
+# Changes apply to the NEXT shell. Skipped silently when offline. SMT 2026-12-21
+function Sync-Profile {
+    param([switch]$Force)
+    $dir = "$HOME\.config\powershell"; $stamp = "$dir\.sync.json"
+    $state = if (Test-Path $stamp) { Get-Content $stamp -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+    if (-not $Force -and $state.checked -and ([datetime]$state.checked) -gt (Get-Date).AddHours(-12)) { return }
+    $base = 'https://raw.githubusercontent.com/h34tsink/pwsh-setup/main'
+    $files = @{ 'profile.ps1' = "$dir\profile.ps1"; 'custom-blue.omp.json' = "$HOME\.poshthemes\custom-blue.omp.json" }
+    $norm = { param($s) ($s -replace "`r`n", "`n").TrimEnd() }
+    $hash = { param($s) [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes((& $norm $s)))) }
+    $updated = @()
+    foreach ($name in $files.Keys) {
+        try { $remote = (Invoke-WebRequest "$base/$name" -UseBasicParsing -TimeoutSec 4 -ErrorAction Stop).Content } catch { return }  # offline
+        $local = if (Test-Path $files[$name]) { Get-Content $files[$name] -Raw } else { '' }
+        $rh = & $hash $remote
+        if ((& $hash $local) -eq $rh) { $state[$name] = $rh; continue }
+        if (-not $Force -and $state[$name] -and (& $hash $local) -ne $state[$name]) {
+            Write-Warning "Sync-Profile: $name has local edits, not overwritten (push them, then Sync-Profile -Force)"; continue
+        }
+        Set-Content $files[$name] (& $norm $remote) -Encoding utf8; $state[$name] = $rh; $updated += $name
+    }
+    $state.checked = (Get-Date).ToString('o')
+    $state | ConvertTo-Json | Set-Content $stamp
+    if ($updated) { Write-Host "Profile synced ($($updated -join ', ')) - open a new shell to apply." -ForegroundColor Cyan }
+}
 # --- Oh My Posh ---
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
     oh-my-posh init pwsh --config "$HOME\.poshthemes\custom-blue.omp.json" | Invoke-Expression
@@ -54,24 +86,19 @@ if ($Host.Name -eq 'ConsoleHost' -and [System.Environment]::UserInteractive -and
     }
 }
 
-# --- Terminal-Icons ---
-if (Get-Module -ListAvailable -Name Terminal-Icons) {
-    Import-Module Terminal-Icons
-}
-
-# --- PSFzf (Fuzzy Finder) ---
-# PSFzf throws on import if fzf binary isn't in PATH (common in VS Code terminal)
-if ((Get-Module -ListAvailable -Name PSFzf) -and (Get-Command fzf -ErrorAction SilentlyContinue)) {
-    Import-Module PSFzf
-    Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r'
-    Set-PSReadLineKeyHandler -Key Tab -ScriptBlock { Invoke-FzfTabCompletion }
-} else {
-    Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete
-}
-
-# --- PSCompletions ---
-if (Get-Module -ListAvailable -Name PSCompletions) {
-    Import-Module PSCompletions
+# --- Heavy modules: load after the first prompt appears ---
+# Terminal-Icons / PSFzf / PSCompletions are slow to import; deferring keeps the prompt instant.
+Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete   # fallback until PSFzf loads
+$null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -MaxTriggerCount 1 -Action {
+    Sync-Profile
+    if (Get-Module -ListAvailable -Name Terminal-Icons) { Import-Module Terminal-Icons -Global }
+    if (Get-Module -ListAvailable -Name PSCompletions)  { Import-Module PSCompletions -Global }
+    # PSFzf throws on import if fzf isn't in PATH (common in VS Code terminal)
+    if ((Get-Module -ListAvailable -Name PSFzf) -and (Get-Command fzf -ErrorAction SilentlyContinue)) {
+        Import-Module PSFzf -Global
+        Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r'
+        Set-PSReadLineKeyHandler -Key Tab -ScriptBlock { Invoke-FzfTabCompletion }
+    }
 }
 
 # --- gsudo Module ---
