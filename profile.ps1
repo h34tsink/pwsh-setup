@@ -19,6 +19,7 @@ function Sync-Profile {
     if ($Check -and $state.checked -and ([datetime]$state.checked) -gt (Get-Date).AddHours(-12)) { return }
     $base = 'https://api.github.com/repos/h34tsink/pwsh-setup/contents'   # API, not raw.githubusercontent (its CDN lags ~5 min)
     $files = @{ 'profile.ps1' = "$dir\profile.ps1"; 'custom-blue.omp.json' = "$HOME\.poshthemes\custom-blue.omp.json" }
+    foreach ($t in 'rounded','minimal','slant','arrow') { $files["themes/$t.omp.json"] = "$HOME\.poshthemes\$t.omp.json" }
     $norm = { param($s) ($s -replace "`r`n", "`n").TrimEnd() }
     $changed = @{}
     foreach ($name in $files.Keys) {
@@ -45,8 +46,27 @@ function Sync-Profile {
 $pendFile = "$HOME\.config\powershell\.sync-pending"
 if (Test-Path $pendFile) { Write-Host "Profile update available ($((Get-Content $pendFile) -join ', ')). Review and apply:  Sync-Profile" -ForegroundColor Yellow }
 # --- Oh My Posh ---
+# Theme choice is saved in ~\.config\powershell\theme (default custom-blue). Switch with Set-Theme, preview with Show-Themes.
+$script:ThemeFile = "$HOME\.config\powershell\theme"
+$script:ThemeName = if (Test-Path $script:ThemeFile) { (Get-Content $script:ThemeFile -Raw).Trim() } else { 'custom-blue' }
+if (-not (Test-Path "$HOME\.poshthemes\$script:ThemeName.omp.json")) { $script:ThemeName = 'custom-blue' }
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
-    oh-my-posh init pwsh --config "$HOME\.poshthemes\custom-blue.omp.json" | Invoke-Expression
+    oh-my-posh init pwsh --config "$HOME\.poshthemes\$script:ThemeName.omp.json" | Invoke-Expression
+}
+function Show-Themes {   # renders each theme's prompt (as after a failed 3.5 s command) without switching
+    foreach ($f in Get-ChildItem "$HOME\.poshthemes\*.omp.json" | Where-Object Name -notlike '*.bak*') {
+        $n = $f.Name -replace '\.omp\.json$', ''
+        Write-Host ("`n  {0}{1}" -f $n, $(if ($n -eq $script:ThemeName) { '   (current)' })) -ForegroundColor DarkGray
+        (oh-my-posh print primary --config $f.FullName --shell pwsh --status 1 --execution-time 3500 | Out-String) -replace "`e\][^\a]*\a", '' | Write-Host
+    }
+}
+function Set-Theme {     # Set-Theme rounded   (takes effect now and in new shells)
+    param([Parameter(Mandatory)][ArgumentCompleter({ param($c, $p, $w) (Get-ChildItem "$HOME\.poshthemes\*.omp.json").BaseName -replace '\.omp$' | Where-Object { $_ -like "$w*" } })][string]$Name)
+    $f = "$HOME\.poshthemes\$Name.omp.json"
+    if (-not (Test-Path $f)) { Write-Warning "No theme '$Name'. Try Show-Themes."; return }
+    Set-Content $script:ThemeFile $Name -Encoding utf8
+    $script:ThemeName = $Name
+    oh-my-posh init pwsh --config $f | Invoke-Expression
 }
 
 # --- PSReadLine (Predictive IntelliSense) ---

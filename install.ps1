@@ -258,6 +258,11 @@ if (-not $SkipTheme) {
     } else {
         Invoke-WebRequest -Uri "$repoUrl/custom-blue.omp.json" -OutFile "$themesDir\custom-blue.omp.json"
     }
+    foreach ($t in 'rounded','minimal','slant','arrow') {   # alternates: Show-Themes / Set-Theme
+        $src = if ($scriptDir) { Join-Path $scriptDir "themes\$t.omp.json" } else { "" }
+        if ($src -and (Test-Path $src)) { Copy-Item $src "$themesDir\$t.omp.json" -Force }
+        else { Invoke-WebRequest -Uri "$repoUrl/themes/$t.omp.json" -OutFile "$themesDir\$t.omp.json" }
+    }
     Write-Ok "Theme installed to $themesDir\custom-blue.omp.json"
 } else {
     Write-Skip "Theme"
